@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RtosSim.Core/RtosSim.Core.csproj" />
+    <Project Path="src/RtosSim.App/RtosSim.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RtosSim.Tests/RtosSim.Tests.csproj" />
+  </Folder>
+</Solution>
