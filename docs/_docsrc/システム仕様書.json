@@ -1,0 +1,1567 @@
+{
+ "system": "小型デバイス OS 開発シミュレーター",
+ "doc": "システム仕様書",
+ "subtitle": "RTOS カーネルの動きをナノ秒単位の離散イベントで再現し、解析・制御・メモリ・起動・コード生成までを扱う C# WinForms (.NET 10) のシミュレーター (仮案)",
+ "out": "../システム仕様書.pdf",
+ "cover": [
+  [
+   "版数",
+   "第 1.0 版"
+  ],
+  [
+   "発行日",
+   "2026-10-25"
+  ],
+  [
+   "対象",
+   "RtosSim.exe 1.0.0 (RtosSim.App.csproj の Version)・仮案"
+  ],
+  [
+   "動作環境",
+   "Windows 10/11 x64・.NET 10 デスクトップランタイム"
+  ]
+ ],
+ "history": [
+  [
+   "第 1.0 版",
+   "2026-10-25",
+   "初版"
+  ]
+ ],
+ "chapters": [
+  {
+   "title": "システム概要",
+   "sections": [
+    {
+     "title": "目的と範囲",
+     "blocks": [
+      {
+       "items": [
+        [
+         "目的",
+         "ドローン・ラジコンカー・小型センサー端末の OS (RTOS) を開発するときに確かめたいこと (締切・割り込み・優先度・ティック・ミューテックス・スタック・ヒープ・起動・制御への影響) を実機なしで試す"
+        ],
+        [
+         "対象業務",
+         "組込みソフトの設計検討・学習"
+        ],
+        [
+         "利用者",
+         "組込み開発者・学習者 (権限の区別なし)"
+        ],
+        [
+         "範囲",
+         "14 シナリオの実行と編集、10 タブの表示、机上解析、ヒープ・切替・起動の模型、叩き台のコード生成、調査メモ"
+        ],
+        [
+         "対象外",
+         "実機の命令の実行、実機・デバッガーとの接続、生成コードのビルド、シナリオの保存/読み込み、データベース"
+        ],
+        [
+         "前提",
+         "OS の仕組み・版数・既定値は 2026-10-11 時点の一次情報。サイクル数・消費電流 (nRF52840 以外) は比べるための仮定。制御対象は 1 軸の簡単なモデル"
+        ]
+       ],
+       "head": "項目"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "システム構成",
+   "sections": [
+    {
+     "title": "構成図",
+     "blocks": [
+      {
+       "diagram": "<svg xmlns='http://www.w3.org/2000/svg' width='660' height='225' viewBox='0 0 660 225' font-family='Yu Gothic UI' font-size='12'><defs><marker id='a' markerWidth='8' markerHeight='8' refX='7' refY='4' orient='auto'><path d='M0,0 L8,4 L0,8 z' fill='#52606d'/></marker></defs><rect x='10' y='20' width='200' height='70' rx='6' fill='#eef3fa' stroke='#1b7a5a'/><text x='110.0' y='52.0' text-anchor='middle'>RtosSim.App (WinForms)</text><text x='110.0' y='66.0' text-anchor='middle'>MainForm (10 タブ)・Program</text><rect x='230' y='20' width='200' height='70' rx='6' fill='#eef3fa' stroke='#1b7a5a'/><text x='330.0' y='52.0' text-anchor='middle'>Views (GDI+)</text><text x='330.0' y='66.0' text-anchor='middle'>Timeline・Plot・Cpu・Memory</text><rect x='450' y='20' width='200' height='70' rx='6' fill='#eef3fa' stroke='#1b7a5a'/><text x='550.0' y='52.0' text-anchor='middle'>Theme</text><text x='550.0' y='66.0' text-anchor='middle'>色・フォント・表の作り</text><rect x='10' y='140' width='120' height='70' rx='6' fill='#eef3fa' stroke='#1b7a5a'/><text x='70.0' y='172.0' text-anchor='middle'>Kernel</text><text x='70.0' y='186.0' text-anchor='middle'>離散イベント</text><rect x='140' y='140' width='120' height='70' rx='6' fill='#eef3fa' stroke='#1b7a5a'/><text x='200.0' y='172.0' text-anchor='middle'>Analysis</text><text x='200.0' y='186.0' text-anchor='middle'>RTA</text><rect x='270' y='140' width='120' height='70' rx='6' fill='#eef3fa' stroke='#1b7a5a'/><text x='330.0' y='172.0' text-anchor='middle'>HeapSim</text><text x='330.0' y='186.0' text-anchor='middle'>CortexM</text><rect x='400' y='140' width='120' height='70' rx='6' fill='#eef3fa' stroke='#1b7a5a'/><text x='460.0' y='172.0' text-anchor='middle'>Boot</text><text x='460.0' y='186.0' text-anchor='middle'>CodeGen</text><rect x='530' y='140' width='120' height='70' rx='6' fill='#eef3fa' stroke='#1b7a5a'/><text x='590.0' y='172.0' text-anchor='middle'>Scenarios</text><text x='590.0' y='186.0' text-anchor='middle'>Devices・Plant</text><line x1='110' y1='90' x2='70' y2='140' stroke='#52606d' marker-end='url(#a)'/><line x1='110' y1='90' x2='200' y2='140' stroke='#52606d' marker-end='url(#a)'/><line x1='110' y1='90' x2='330' y2='140' stroke='#52606d' marker-end='url(#a)'/><line x1='110' y1='90' x2='460' y2='140' stroke='#52606d' marker-end='url(#a)'/><line x1='110' y1='90' x2='590' y2='140' stroke='#52606d' marker-end='url(#a)'/><line x1='210' y1='55' x2='230' y2='55' stroke='#52606d' marker-end='url(#a)'/></svg>",
+       "cap": "ソフトウェア構成",
+       "desc": "UI 非依存の RtosSim.Core (カーネル模型・解析・ヒープ・切替・起動・コード生成・シナリオ・知識) を、WinForms の RtosSim.App が呼び出して表示する。"
+      }
+     ]
+    },
+    {
+     "title": "技術スタック",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "区分",
+         "内容"
+        ],
+        "widths": [
+         "40mm",
+         ""
+        ],
+        "rows": [
+         [
+          "言語・実行環境",
+          "C# / .NET 10 (App: net10.0-windows WinExe、Core: net10.0)"
+         ],
+         [
+          "UI",
+          "Windows Forms (デザイナー不使用・コードで組み立て)。グラフは GDI+ の自作ビュー"
+         ],
+         [
+          "テスト",
+          "xUnit 2.9.3・Microsoft.NET.Test.Sdk 17.14.1・xunit.runner.visualstudio 3.1.4"
+         ],
+         [
+          "外部パッケージ (アプリ)",
+          "なし"
+         ],
+         [
+          "開発用",
+          "tools/Probe (全シナリオ実行のコンソール)、tools/make_icon.py (Pillow でアイコン生成)"
+         ],
+         [
+          "ソリューション",
+          "RtosSim.slnx"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "フォルダー構成",
+     "blocks": [
+      {
+       "code": "small-device-os-simulator\n├ RtosSim.slnx・起動.cmd・README.md\n├ dist\\                     発行済み (RtosSim.exe ほか)\n├ src\\RtosSim.Core\\         Kernel・Analysis・HeapSim・CortexM・Boot・CodeGen・Plant・Scenarios・Devices・Knowledge・ResearchDoc・Model・OpParser・Trace\n├ src\\RtosSim.App\\          MainForm (.cs/.Overview/.Settings/.Analysis/.Memory/.Code/.Shots)・Program・Theme・Views\\\n├ tests\\RtosSim.Tests\\      KernelTests.cs・ToolTests.cs (xUnit 74 件)\n├ tools\\Probe\\・tools\\make_icon.py\n└ docs\\                     事前調査メモ HTML・icon.png・screenshots (24 枚)・本書"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "機能仕様",
+   "sections": [
+    {
+     "title": "機能一覧",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "機能 ID",
+         "機能",
+         "実装",
+         "概要"
+        ],
+        "widths": [
+         "16mm",
+         "32mm",
+         "44mm",
+         ""
+        ],
+        "rows": [
+         [
+          "F01",
+          "シナリオ読込",
+          "MainForm.LoadScenario / ScenarioCatalog.Get",
+          "シナリオを複製して読み込み、画面に設定を入れて実行"
+         ],
+         [
+          "F02",
+          "設定の読取",
+          "MainForm.ReadSettings",
+          "③ の入力と表を検証してシナリオに反映"
+         ],
+         [
+          "F03",
+          "シミュレーション",
+          "Kernel.Run",
+          "離散イベントで実行し SimResult (区間・目印・統計・制御) を返す"
+         ],
+         [
+          "F04",
+          "結果表示",
+          "UpdateOverview / UpdateTimeline",
+          "統計表・記録・タイムライン"
+         ],
+         [
+          "F05",
+          "机上解析",
+          "Analyzer.Analyze",
+          "Liu & Layland・応答時間解析"
+         ],
+         [
+          "F06",
+          "制御対象",
+          "Plant (DroneRollPlant / CarLateralPlant)",
+          "制御役タスクの開始・終了で入出力し、ずれと遅れを集計"
+         ],
+         [
+          "F07",
+          "ヒープ",
+          "HeapLab.Run / HeapSim",
+          "5 方式 × 4 使い方の確保・解放 240 手順"
+         ],
+         [
+          "F08",
+          "切替の中身",
+          "ContextSwitchDemo.Build",
+          "通常 9 手・FPU 拡張の手順とレジスタ・メモリ"
+         ],
+         [
+          "F09",
+          "起動と配置",
+          "BootPlanner.Plan",
+          "起動手順・Flash/RAM 区画・リンカースクリプト"
+         ],
+         [
+          "F10",
+          "コード生成",
+          "CodeGenerator.Generate",
+          "5 ファイルの叩き台"
+         ],
+         [
+          "F11",
+          "調査メモ",
+          "Knowledge / ResearchDoc.Html",
+          "表示と HTML の書き出し"
+         ],
+         [
+          "F12",
+          "自動撮影",
+          "MainForm.CaptureAll",
+          "24 画面を PrintWindow で PNG に保存"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "処理概要",
+     "blocks": [
+      {
+       "h3": "F02 設定の読取"
+      },
+      {
+       "p": "OS 設定 17 項目をシナリオの OsConfig と電池容量に入れ、タスク表 (名前が空の行は無視・台本は OpParser で書式確認)、割り込み表 (周期 > 0 必須)、同期オブジェクト表 (容量は 1 以上に丸め)、故障表 (対象が空の行は無視) を読む。数値でないセルは FormatException で「「列」の「値」は数値ではありません。」を返し、タスクが 0 件なら「タスクが 1 つもありません。」を返す。誤りがあれば警告を出して実行しない。"
+      },
+      {
+       "h3": "F03 シミュレーション"
+      },
+      {
+       "p": "入力: Scenario (OS 設定・タスク・割り込み・同期・故障・制御対象・電池)。処理: 第 7 章の規則で ns 単位に進める。出力: SimResult (Lanes・Segs・Marks・タスク/割り込み/同期の統計・警告・記録・CPU 使用率・切替数・ティック数・起床数・再起動数・制御対象・平均電流・電池時間)。例外: 台本の誤りはそのタスクを compute 1 に置き換えて警告。5,000 万イベントを超えたら打ち切って警告。"
+      },
+      {
+       "h3": "F12 自動撮影"
+      },
+      {
+       "p": "フォームの Shown で、シナリオと設定・表示範囲を順に替えながら 24 画面を撮り (各 150ms 待ち)、NN_名前.png で保存してフォームを閉じる。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "画面仕様",
+   "sections": [
+    {
+     "title": "画面一覧",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "画面 ID",
+         "画面",
+         "実装 (ファイル)",
+         "主なコントロール"
+        ],
+        "widths": [
+         "16mm",
+         "30mm",
+         "48mm",
+         ""
+        ],
+        "rows": [
+         [
+          "G00",
+          "メイン画面",
+          "MainForm.cs",
+          "_scenarioBox・_deviceBox・_runButton・_status・Tabs"
+         ],
+         [
+          "G01",
+          "① 概要と結果",
+          "MainForm.Overview.cs",
+          "_overviewList・_desc (RichTextBox)・_metrics・_taskStats・_isrStats・_log"
+         ],
+         [
+          "G02",
+          "② タイムライン",
+          "MainForm.Overview.cs / Views/TimelineView.cs",
+          "ボタン 7 個・_timelineInfo・TimelineView・凡例"
+         ],
+         [
+          "G03",
+          "③ 設定とタスク",
+          "MainForm.Settings.cs",
+          "_policy・_tick・_tickless・_slice・_mutex・_stack・_wdt・_checkin・_maxSys・_cs・_tickCyc・_api・_isrCyc・_simMs・_seed・_battery・_reboot・_taskGrid・_isrGrid・_objGrid・_faultGrid"
+         ],
+         [
+          "G04",
+          "④ 机上の解析",
+          "MainForm.Analysis.cs",
+          "_anaGrid・_anaNotes"
+         ],
+         [
+          "G05",
+          "⑤ 制御への影響",
+          "MainForm.Analysis.cs / Views/PlotView.cs",
+          "_controlInfo・_plantPlot・_cmdPlot・_latHist"
+         ],
+         [
+          "G06",
+          "⑥ メモリ",
+          "MainForm.Memory.cs / Views/MemoryViews.cs",
+          "_stackBars・_heapScheme・_heapWork・再生・_heapStep・_heapBar・_heapPlot・_heapDesc"
+         ],
+         [
+          "G07",
+          "⑦ 切替の中身",
+          "MainForm.Memory.cs / Views/CpuView.cs",
+          "_swFpu・_swSteps・前/次・_swCode・_swExplain・_cpu"
+         ],
+         [
+          "G08",
+          "⑧ 起動とメモリ配置",
+          "MainForm.Memory.cs",
+          "_bootloader・_bootWarn・_boot (BootView)・_linker"
+         ],
+         [
+          "G09",
+          "⑨ コード生成",
+          "MainForm.Code.cs",
+          "_codeFiles・保存ボタン・_codeText"
+         ],
+         [
+          "G10",
+          "⑩ 調査メモ",
+          "MainForm.Code.cs",
+          "内側タブ 4 (RichTextBox・DataGridView 3)"
+         ],
+         [
+          "G11",
+          "設定の誤り / 保存",
+          "MessageBox・FolderBrowserDialog",
+          "-"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "入力項目の検証規則",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "項目",
+         "範囲・規則"
+        ],
+        "widths": [
+         "48mm",
+         ""
+        ],
+        "rows": [
+         [
+          "ティック Hz",
+          "0〜20000 (NumericUpDown)"
+         ],
+         [
+          "ウォッチドッグ ms",
+          "0〜10000"
+         ],
+         [
+          "MaxSyscall",
+          "0〜15"
+         ],
+         [
+          "切替/ティック/API サイクル",
+          "0〜100000"
+         ],
+         [
+          "割込み出入りサイクル",
+          "0〜10000"
+         ],
+         [
+          "実行する時間 ms",
+          "1〜60000"
+         ],
+         [
+          "乱数の種",
+          "0〜99999"
+         ],
+         [
+          "電池 mAh",
+          "0〜100000"
+         ],
+         [
+          "再起動 ms",
+          "0〜10000"
+         ],
+         [
+          "表の数値セル",
+          "空は 0。InvariantCulture の数値として読めなければ誤り"
+         ],
+         [
+          "割り込みの周期",
+          "0 より大きい"
+         ],
+         [
+          "同期の容量",
+          "1 未満は 1"
+         ],
+         [
+          "同期・故障の種類",
+          "選択肢の日本語名を列挙値に対応 (見つからなければ先頭)"
+         ],
+         [
+          "台本",
+          "第 15 章 (機能説明書) の書式。compute は負不可・ばらつき 0〜100%"
+         ]
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "データ仕様",
+   "sections": [
+    {
+     "title": "データベース・保存",
+     "blocks": [
+      {
+       "p": "データベースは使わない。シナリオ・マイコン・知識はソースに持ち、画面での編集は保存しない (アプリを閉じると初期値に戻る)。ファイルへの出力は⑨の生成コード・--shots の PNG・--doc の HTML だけ。"
+      }
+     ]
+    },
+    {
+     "title": "Scenario",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "項目",
+         "型",
+         "既定",
+         "説明"
+        ],
+        "widths": [
+         "36mm",
+         "26mm",
+         "20mm",
+         ""
+        ],
+        "rows": [
+         [
+          "Id / Title / Category",
+          "string",
+          "",
+          "識別子・題名・分類"
+         ],
+         [
+          "DeviceId",
+          "string",
+          "stm32h743",
+          "マイコン"
+         ],
+         [
+          "Os",
+          "OsConfig",
+          "",
+          "OS 設定"
+         ],
+         [
+          "Tasks / Isrs / Objects / Faults",
+          "List",
+          "",
+          "タスク・割り込み・同期・故障"
+         ],
+         [
+          "Plant",
+          "PlantKind",
+          "None",
+          "None / DroneRoll / CarLateral"
+         ],
+         [
+          "BatteryMah",
+          "double",
+          "0",
+          "電池容量 (0 は試算しない)"
+         ],
+         [
+          "Summary / Lesson / TryThis",
+          "string",
+          "",
+          "説明・見どころ・試してみる"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "OsConfig",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "項目",
+         "型",
+         "既定",
+         "説明"
+        ],
+        "widths": [
+         "36mm",
+         "26mm",
+         "20mm",
+         ""
+        ],
+        "rows": [
+         [
+          "Policy",
+          "SchedPolicy",
+          "FixedPriority",
+          "FixedPriority / Cooperative / Edf"
+         ],
+         [
+          "TimeSlicing",
+          "bool",
+          "true",
+          "同じ優先度の交代"
+         ],
+         [
+          "TickRateHz",
+          "int",
+          "1000",
+          "0 はティックなし"
+         ],
+         [
+          "TicklessIdle",
+          "bool",
+          "false",
+          "アイドル中ティック停止"
+         ],
+         [
+          "Mutex",
+          "MutexProtocol",
+          "InheritanceSimple",
+          "None / InheritanceSimple / Inheritance / Ceiling"
+         ],
+         [
+          "StackCheck",
+          "int",
+          "2",
+          "0 / 1 / 2"
+         ],
+         [
+          "WatchdogMs",
+          "double",
+          "0",
+          "0 で無効"
+         ],
+         [
+          "WatchdogCheckin",
+          "bool",
+          "true",
+          "チェックイン方式"
+         ],
+         [
+          "RebootMs",
+          "double",
+          "30",
+          "再起動の時間"
+         ],
+         [
+          "MaxSyscallPriority",
+          "int",
+          "5",
+          "カーネル API を呼べる最も緊急な NVIC"
+         ],
+         [
+          "ContextSwitchCycles",
+          "double",
+          "200",
+          ""
+         ],
+         [
+          "TickIsrCycles",
+          "double",
+          "150",
+          ""
+         ],
+         [
+          "KernelApiCycles",
+          "double",
+          "120",
+          ""
+         ],
+         [
+          "IsrEntryExitCycles",
+          "double",
+          "24",
+          ""
+         ],
+         [
+          "SimMs",
+          "double",
+          "2000",
+          "実行時間"
+         ],
+         [
+          "Seed",
+          "int",
+          "1",
+          "乱数の種"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "TaskSpec / IsrSpec / SyncSpec / FaultSpec",
+     "blocks": [
+      {
+       "h3": "TaskSpec"
+      },
+      {
+       "table": {
+        "head": [
+         "項目",
+         "型",
+         "既定",
+         "説明"
+        ],
+        "widths": [
+         "36mm",
+         "26mm",
+         "20mm",
+         ""
+        ],
+        "rows": [
+         [
+          "Name",
+          "string",
+          "task",
+          ""
+         ],
+         [
+          "Priority",
+          "int",
+          "1",
+          "大きいほど優先 (0 はアイドルと同じ)"
+         ],
+         [
+          "PeriodUs",
+          "double",
+          "0",
+          "0 はイベント駆動"
+         ],
+         [
+          "DeadlineUs",
+          "double",
+          "0",
+          "0 は周期と同じ"
+         ],
+         [
+          "OffsetUs",
+          "double",
+          "0",
+          ""
+         ],
+         [
+          "StackBytes",
+          "int",
+          "1024",
+          ""
+         ],
+         [
+          "Body",
+          "string",
+          "compute 10",
+          "台本"
+         ],
+         [
+          "Role",
+          "ControlRole",
+          "None",
+          "None / Controller"
+         ],
+         [
+          "UsesFpu",
+          "bool",
+          "false",
+          ""
+         ],
+         [
+          "Note",
+          "string",
+          "",
+          "説明"
+         ]
+        ]
+       }
+      },
+      {
+       "h3": "IsrSpec"
+      },
+      {
+       "table": {
+        "head": [
+         "項目",
+         "型",
+         "既定",
+         "説明"
+        ],
+        "widths": [
+         "36mm",
+         "26mm",
+         "20mm",
+         ""
+        ],
+        "rows": [
+         [
+          "Name",
+          "string",
+          "irq",
+          ""
+         ],
+         [
+          "PeriodUs",
+          "double",
+          "1000",
+          ""
+         ],
+         [
+          "OffsetUs",
+          "double",
+          "0",
+          ""
+         ],
+         [
+          "JitterUs",
+          "double",
+          "0",
+          "到着の±ゆらぎ (一様)"
+         ],
+         [
+          "Kcycles",
+          "double",
+          "0.5",
+          "本体の千サイクル"
+         ],
+         [
+          "NvicPriority",
+          "int",
+          "6",
+          "小さいほど緊急"
+         ],
+         [
+          "Action",
+          "string",
+          "",
+          "give:名前 / send:名前 / 空"
+         ],
+         [
+          "Note",
+          "string",
+          "",
+          ""
+         ]
+        ]
+       }
+      },
+      {
+       "h3": "SyncSpec"
+      },
+      {
+       "table": {
+        "head": [
+         "項目",
+         "型",
+         "既定",
+         "説明"
+        ],
+        "widths": [
+         "36mm",
+         "26mm",
+         "20mm",
+         ""
+        ],
+        "rows": [
+         [
+          "Name",
+          "string",
+          "obj",
+          ""
+         ],
+         [
+          "Kind",
+          "SyncKind",
+          "Mutex",
+          "Mutex / BinarySemaphore / CountingSemaphore / Queue"
+         ],
+         [
+          "Capacity",
+          "int",
+          "1",
+          "計数の最大値 / キュー長"
+         ],
+         [
+          "Initial",
+          "int",
+          "0",
+          ""
+         ]
+        ]
+       }
+      },
+      {
+       "h3": "FaultSpec"
+      },
+      {
+       "table": {
+        "head": [
+         "項目",
+         "型",
+         "既定",
+         "説明"
+        ],
+        "widths": [
+         "36mm",
+         "26mm",
+         "20mm",
+         ""
+        ],
+        "rows": [
+         [
+          "Kind",
+          "FaultKind",
+          "HangTask",
+          "HangTask / StackSpike / IsrStorm / SlowTask"
+         ],
+         [
+          "Target",
+          "string",
+          "",
+          "タスク/割り込み名"
+         ],
+         [
+          "AtMs",
+          "double",
+          "500",
+          ""
+         ],
+         [
+          "DurationMs",
+          "double",
+          "100",
+          ""
+         ],
+         [
+          "Value",
+          "double",
+          "0",
+          "追加 B / 割り込み周期 µs / 倍率"
+         ]
+        ]
+       }
+      },
+      {
+       "h3": "Op (台本の 1 命令)"
+      },
+      {
+       "p": "OpKind: Compute (Value=千サイクル, Value2=ばらつき 0〜1) / Lock / Unlock / Take・Send・Receive (Value=待ち上限µs、負は無期限) / Give / Delay (Value=µs) / Stack (Value=B) / Kick / Hang / Yield。"
+      }
+     ]
+    },
+    {
+     "title": "DeviceProfile (マイコン)",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "Id",
+         "名前",
+         "コア",
+         "MHz",
+         "Flash KB",
+         "RAM KB",
+         "FPU",
+         "MPU",
+         "Flash 番地",
+         "RAM 番地",
+         "動作 mA",
+         "休止 mA"
+        ],
+        "widths": [
+         "16mm",
+         "16mm",
+         "18mm",
+         "9mm",
+         "11mm",
+         "10mm",
+         "11mm",
+         "8mm",
+         "18mm",
+         "18mm",
+         "11mm",
+         "11mm"
+        ],
+        "rows": [
+         [
+          "stm32h743",
+          "STM32H743",
+          "Cortex-M7",
+          "480",
+          "2048",
+          "1024",
+          "倍精度",
+          "16",
+          "0x08000000",
+          "0x24000000",
+          "100",
+          "30"
+         ],
+         [
+          "stm32f722",
+          "STM32F722",
+          "Cortex-M7",
+          "216",
+          "512",
+          "256",
+          "単精度",
+          "8",
+          "0x08000000",
+          "0x20000000",
+          "50",
+          "15"
+         ],
+         [
+          "stm32f405",
+          "STM32F405",
+          "Cortex-M4",
+          "168",
+          "1024",
+          "192",
+          "単精度",
+          "8",
+          "0x08000000",
+          "0x20000000",
+          "40",
+          "12"
+         ],
+         [
+          "rp2040",
+          "RP2040",
+          "Cortex-M0+ ×2",
+          "133",
+          "0",
+          "264",
+          "なし",
+          "8",
+          "0x10000000",
+          "0x20000000",
+          "25",
+          "6"
+         ],
+         [
+          "rp2350",
+          "RP2350",
+          "Cortex-M33 ×2",
+          "150",
+          "0",
+          "520",
+          "単精度",
+          "8",
+          "0x10000000",
+          "0x20000000",
+          "25",
+          "6"
+         ],
+         [
+          "nrf52840",
+          "nRF52840",
+          "Cortex-M4",
+          "64",
+          "1024",
+          "256",
+          "単精度",
+          "8",
+          "0x00000000",
+          "0x20000000",
+          "3.3",
+          "0.0015"
+         ]
+        ]
+       }
+      },
+      {
+       "p": "WakeUs (起床 1 回の時間)・IsCurrentAssumed・Typical・Note・SourceUrl も持つ。消費電流は nRF52840 の公表値 (52µA/MHz・System ON 1.5µA) 以外は仮の値。"
+      }
+     ]
+    },
+    {
+     "title": "SimResult と統計",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "型",
+         "項目"
+        ],
+        "widths": [
+         "28mm",
+         ""
+        ],
+        "rows": [
+         [
+          "TraceSeg",
+          "StartNs・EndNs・Lane・Kind (Task/Isr/Tick/Switch/Idle/Boot/Halt)・Prio (実効優先度)"
+         ],
+         [
+          "TraceMark",
+          "TimeNs・Lane・Kind・Text。Kind: Release・Complete・DeadlineMiss・Lock・Unlock・BlockMutex・Give・Timeout・QueueFull・PrioBoost・PrioRestore・Deadlock・StackOverflow・StackDetected・HardFault・WatchdogKick・WatchdogReset・IsrLost・ApiViolation・Fault"
+         ],
+         [
+          "TaskStats",
+          "Jobs・Misses・Overruns・Timeouts・Preemptions・Max/Avg 応答・開始遅れ (ゆらぎ)・RunNs・ミューテックス待ち・StackPeak・MaxEffPriority・応答の列"
+         ],
+         [
+          "IsrStats",
+          "Count・Lost・MaxLatencyUs・RunNs"
+         ],
+         [
+          "SyncStats",
+          "Gives・LostGives・Full・MaxHoldUs・Ceiling"
+         ],
+         [
+          "SimResult",
+          "Lanes・Segs・Marks・統計・Warnings・Log・TotalNs・区分別時間 (起動/停止/割り込み/ティック/切替/タスク/アイドル)・ContextSwitches・TicksRun・TicksSuppressed・Wakeups・Resets・Plant・AvgCurrentMa・BatteryHours・CpuLoad (1 − アイドル/全体)・KernelShare・TotalMisses"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "生成ファイル",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "ファイル",
+         "内容",
+         "行数 (drone-basic)"
+        ],
+        "widths": [
+         "40mm",
+         "",
+         "30mm"
+        ],
+        "rows": [
+         [
+          "FreeRTOSConfig.h",
+          "FreeRTOS 設定",
+          "44"
+         ],
+         [
+          "main_freertos.c",
+          "FreeRTOS のタスク骨組み",
+          "143"
+         ],
+         [
+          "prj.conf",
+          "Zephyr 設定",
+          "14"
+         ],
+         [
+          "main_zephyr.c",
+          "Zephyr のスレッド骨組み",
+          "88"
+         ],
+         [
+          "linker_sketch.ld",
+          "リンカースクリプトの叩き台",
+          "19"
+         ]
+        ]
+       }
+      },
+      {
+       "p": "文字コード UTF-8 (BOM なし)・改行 LF。保存先は <選んだフォルダー>\\<シナリオ ID を識別子にしたもの>\\。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "外部インターフェース",
+   "sections": [
+    {
+     "title": "コマンドライン",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "プログラム",
+         "引数",
+         "動作"
+        ],
+        "widths": [
+         "36mm",
+         "44mm",
+         ""
+        ],
+        "rows": [
+         [
+          "RtosSim.exe",
+          "--scenario <id>",
+          "最初に開くシナリオ"
+         ],
+         [
+          "RtosSim.exe",
+          "--shots <フォルダー>",
+          "24 画面を保存して終了"
+         ],
+         [
+          "RtosSim.exe",
+          "--doc <ファイル>",
+          "調査メモ HTML を書き出して終了"
+         ],
+         [
+          "tools/Probe",
+          "[id,id…] [キー=値…] / heapcheck",
+          "全シナリオ (または指定) を実行して要点を表示・ヒープ方式の失敗回数を表示 (開発用)"
+         ],
+         [
+          "tools/make_icon.py",
+          "-",
+          "アイコンを生成 (Pillow)"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "外部サイト",
+     "blocks": [
+      {
+       "p": "⑩ の表をダブルクリックしたときだけ、Process.Start(UseShellExecute) で公式ページ・出典 URL を既定のブラウザーで開く。それ以外の通信は無い。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "処理仕様",
+   "sections": [
+    {
+     "title": "カーネル模型 (Kernel)",
+     "blocks": [
+      {
+       "items": [
+        [
+         "時間",
+         "ナノ秒の整数。各処理の時間 = サイクル数 / MHz"
+        ],
+        [
+         "進め方",
+         "毎回 1) 割り込みの受付 (入れ子)、2) 割り込み/カーネル処理が無ければタスク切替の要否、3) 次のできごとまで進める、を繰り返す"
+        ],
+        [
+         "タスクの選択",
+         "Ready のうち、EDF なら実効締切が早い順、次に実効優先度が高い順、同じなら先に Ready になった順。協調型は走っているタスクが Ready の間は替えない"
+        ],
+        [
+         "起動",
+         "起動直後は全タスクが一斉に準備完了 (臨界時刻)。周期がティックの整数倍でなければ切り捨て (警告)"
+        ],
+        [
+         "割り込み",
+         "NVIC 優先度の数字が小さいほど先。より緊急な割り込みは入れ子で横取りする。SysTick と PendSV は最低優先度で互いに横取りしない。保留中に次が来たら取りこぼし (IsrLost)。停止中は受け付けない。到着にゆらぎ ± を加える"
+        ],
+        [
+         "FromISR の制約",
+         "MaxSyscall より緊急な割り込みが give/send を行うと ApiViolation の目印と警告"
+        ],
+        [
+         "ミューテックス",
+         "None: 継承なし / InheritanceSimple: FreeRTOS 流 (持っている全ミューテックスを返すまで上げた優先度を戻さない) / Inheritance: 解放のたびに計算し直す / Ceiling: 確保した瞬間にそのミューテックスを使う最高優先度へ (即時天井)。EDF では持っているミューテックスの待ち手の締切を引き継ぐ"
+        ],
+        [
+         "スタック",
+         "切替で退避する文脈 68B (FPU 使用時 204B) を足して最大を記録。確保を超えたら隣のタスクの保存領域を壊したとみなす。方式 1 は切替時に超過で検出、方式 2 は超過が起きていれば検出、検出したら停止。壊されたタスクに切り替わると HardFault で停止"
+        ],
+        [
+         "ウォッチドッグ",
+         "kick から WatchdogMs 経てば再起動 (RebootMs の間は何も動かない)。チェックイン方式では、見張り対象 (周期がタイムアウトの半分以下の周期タスク) が前回の kick 以降に 1 回以上仕事を終えていなければ kick を無視する"
+        ],
+        [
+         "故障の注入",
+         "HangTask: 無限ループ / StackSpike: スタック使用 +Value B / IsrStorm: 期間中その割り込みを Value µs 周期に / SlowTask: 期間中の計算を Value 倍"
+        ],
+        [
+         "制御対象との接続",
+         "制御役のタスクの仕事の開始 (割り込み起点ならデータが届いた時刻) でセンサーを読み、終了で出力する"
+        ],
+        [
+         "消費電流",
+         "動作中 RunMa、アイドル (WFI) SleepMa、起床ごとに WakeUs だけ動作電流。電池時間 = 容量 / 平均電流"
+        ]
+       ],
+       "head": "規則"
+      }
+     ]
+    },
+    {
+     "title": "解析・制御・ヒープ・切替・起動",
+     "blocks": [
+      {
+       "items": [
+        [
+         "Liu & Layland",
+         "U ≤ n(2^(1/n) − 1)"
+        ],
+        [
+         "応答時間解析",
+         "R = C + B + Σ⌈R/Tj⌉·Cj を収束まで反復 (上限超えで発散 = ×)。割り込み C = (千サイクル×1000 + 出入り)/MHz、ティック C = (ティック処理 + 出入り)/MHz を最優先の干渉に足す。タスク C = compute 合計×(1 + ばらつき) + API 回数×API サイクル + 切替 2 回分"
+        ],
+        [
+         "ドローン ロール軸",
+         "θ'' = u_motor (+突風)、モーター時定数 8ms。PD (Kp=1264, Kd=63)、交差 約 60rad/s・位相余裕 約 46°、遅れ余裕 約 13ms。目標: 0.2s から 0.3rad、0.9s から −0.3rad、1.5s から 0。失敗 60°"
+        ],
+        [
+         "ラジコンカー",
+         "ホイールベース 0.26m・8m/s の自転車モデル、サーボ時定数 40ms・舵角 ±0.4rad。PD (Kp=0.205, Kd=0.0513)、遅れ余裕 約 67ms。目標: 0.3s から 0.5m、1.1s から 0。失敗 0.8m"
+        ],
+        [
+         "ヒープ",
+         "16KB・管理領域 8B・8 バイト境界・240 手順・種 7。heap_1 確保のみ / heap_2 最適適合・結合なし / heap_4 最初適合・隣接結合 / heap_5 複数領域 / プール 256B 固定長"
+        ],
+        [
+         "切替の中身",
+         "SysTick 入口 (8 語を自動退避) → ティック処理 → テイルチェインで PendSV → R4〜R11 をソフト退避 → TCB に記録 → vTaskSwitchContext → R4〜R11 を復元 → EXC_RETURN。FPU 使用時は拡張フレーム (26 語) の手順"
+        ],
+        [
+         "起動",
+         "リセット → (ブートローダー: ハッシュ計算・署名検証) → SP 設定 → SystemInit → .data 複写 → .bss ゼロ → __libc_init_array → main → スケジューラ開始。Flash/RAM の区画を試算しリンカースクリプトを作る"
+        ]
+       ],
+       "head": "模型"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "非機能",
+   "sections": [
+    {
+     "title": "性能・信頼性・セキュリティ",
+     "blocks": [
+      {
+       "items": [
+        [
+         "性能",
+         "1 回の実行は数百 ms 程度 (状態表示に計算時間を出す)。イベント 5,000 万回で打ち切り"
+        ],
+        [
+         "再現性",
+         "乱数の種を固定すれば同じ結果になる"
+        ],
+        [
+         "入力検証",
+         "第 4.2 節。誤りは実行前に警告して止める。台本の誤りがカーネルに渡った場合も compute 1 に置き換えて続行"
+        ],
+        [
+         "権限・秘密",
+         "管理者権限不要。認証・秘密情報は無い"
+        ],
+        [
+         "ログ",
+         "ファイルには出さない (① の記録欄に表示)"
+        ],
+        [
+         "表示の限界",
+         "仮定値は * や「仮定」と明示する方針 (起動タブ・調査メモ)"
+        ]
+       ],
+       "head": "観点"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "設定",
+   "sections": [
+    {
+     "title": "設定項目",
+     "blocks": [
+      {
+       "p": "設定ファイル・レジストリ・環境変数は使わない。各シナリオの初期値は Scenarios.cs にあり、画面の ③ で一時的に変えられる (保存しない)。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "ビルド・配置・運用",
+   "sections": [
+    {
+     "title": "手順",
+     "blocks": [
+      {
+       "code": "dotnet build RtosSim.slnx -c Release\ndotnet test tests\\RtosSim.Tests\ndotnet publish src\\RtosSim.App -c Release -o dist\n起動: 起動.cmd または dist\\RtosSim.exe\n画面の撮影: dist\\RtosSim.exe --shots docs\\screenshots\n調査メモ: dist\\RtosSim.exe --doc docs\\小型デバイスOS開発_事前調査メモ.html"
+      },
+      {
+       "p": "インストーラーは無い。dist を置くだけで動く (.NET 10 デスクトップランタイムが必要)。保存するデータが無いのでバックアップは不要。シナリオを足すときは Scenarios.cs に追加すると、テストの全シナリオ実行に自動で含まれる。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "テスト",
+   "sections": [
+    {
+     "title": "テストの種類と件数",
+     "blocks": [
+      {
+       "p": "xUnit のテスト 74 件 (Fact/Theory のメソッド 52 個、InlineData・MemberData で展開)。2026-10-25 に dotnet test を実行し、合格 74・失敗 0 を確認した。"
+      },
+      {
+       "table": {
+        "head": [
+         "ファイル",
+         "メソッド数",
+         "主な内容"
+        ],
+        "widths": [
+         "34mm",
+         "18mm",
+         ""
+        ],
+        "rows": [
+         [
+          "KernelTests.cs",
+          "27",
+          "台本の分解・別表記・誤りの位置 (jump・abc・引数不足・150%)・書式化の往復、横取りと協調型、RM と EDF、ティックの切り捨てとティックなし、タイムスライス、再現性、全シナリオが例外なく走る (MemberData)、優先度逆転と継承/上限の各方式、FreeRTOS 簡略版の戻し方、デッドロックと見張り、スタック検査方式 2 と検査なしの HardFault、無限ループとウォッチドッグ、割り込み嵐、緊急すぎる割り込みの API 警告、過負荷、ティックレス、ドローンの追従・協調型の遅れ・制御停止"
+         ],
+         [
+          "ToolTests.cs",
+          "25",
+          "Liu & Layland の上限 (InlineData)、応答時間解析の収束・RM の例・EDF・基本構成・逆転の上限なし・イベント駆動、heap1/2/4/5 とプールの性質・細切れ、例外フレーム 8 語・切替後の復帰・FPU 26 語・サイクル数、起動順とブートローダー、コード生成と設定反映・識別子、調査メモのリンクが新しいタブ・出典が https で重複なし・マイコン表が公開値と一致"
+         ]
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "制約事項・既知の課題",
+   "sections": [
+    {
+     "title": "制約事項",
+     "blocks": [
+      {
+       "ul": [
+        "実機の命令は実行しない。処理は千サイクル数で表し、クロックで時間に直す。",
+        "カーネルの切替 200・ティック 150・API 120・割り込みの出入り 24 サイクルなどは概算 (機能説明書 付録 A)。",
+        "消費電流は nRF52840 だけ公表値で、ほかは仮の値。無線やセンサーの電流は含めない。",
+        "制御対象は 1 軸の簡単なモデル。",
+        "生成するコードは叩き台で、ビルドは確認していない。",
+        "画面で編集したシナリオは保存できない。"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "ソースファイル一覧",
+   "appendix": true,
+   "sections": [
+    {
+     "title": "ファイルごとの役割",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "ファイル",
+         "行数",
+         "役割"
+        ],
+        "widths": [
+         "54mm",
+         "14mm",
+         ""
+        ],
+        "rows": [
+         [
+          "Core/Kernel.cs",
+          "1229",
+          "離散イベントの RTOS カーネル模型"
+         ],
+         [
+          "Core/Analysis.cs",
+          "238",
+          "Liu & Layland・応答時間解析"
+         ],
+         [
+          "Core/HeapSim.cs",
+          "248",
+          "ヒープ 5 方式と使い方"
+         ],
+         [
+          "Core/CortexM.cs",
+          "277",
+          "コンテキスト切替の手順"
+         ],
+         [
+          "Core/Boot.cs",
+          "163",
+          "起動の流れ・メモリ配置・リンカースクリプト"
+         ],
+         [
+          "Core/CodeGen.cs",
+          "357",
+          "FreeRTOS / Zephyr の叩き台"
+         ],
+         [
+          "Core/Plant.cs",
+          "192",
+          "ドローン・ラジコンカーの制御対象"
+         ],
+         [
+          "Core/Scenarios.cs",
+          "325",
+          "14 シナリオ"
+         ],
+         [
+          "Core/Devices.cs",
+          "69",
+          "6 マイコン"
+         ],
+         [
+          "Core/Knowledge.cs",
+          "115",
+          "OS・飛行制御ソフト・出典・解説"
+         ],
+         [
+          "Core/ResearchDoc.cs",
+          "82",
+          "仮定の一覧と調査メモ HTML"
+         ],
+         [
+          "Core/Model.cs",
+          "182",
+          "シナリオのデータ型"
+         ],
+         [
+          "Core/OpParser.cs",
+          "99",
+          "台本の解析"
+         ],
+         [
+          "Core/Trace.cs",
+          "104",
+          "結果のデータ型"
+         ],
+         [
+          "App/MainForm.cs",
+          "116",
+          "メイン画面・実行"
+         ],
+         [
+          "App/MainForm.Overview.cs",
+          "190",
+          "① ②"
+         ],
+         [
+          "App/MainForm.Settings.cs",
+          "238",
+          "③"
+         ],
+         [
+          "App/MainForm.Analysis.cs",
+          "121",
+          "④ ⑤"
+         ],
+         [
+          "App/MainForm.Memory.cs",
+          "213",
+          "⑥ ⑦ ⑧"
+         ],
+         [
+          "App/MainForm.Code.cs",
+          "98",
+          "⑨ ⑩"
+         ],
+         [
+          "App/MainForm.Shots.cs",
+          "62",
+          "自動撮影"
+         ],
+         [
+          "App/Program.cs",
+          "35",
+          "引数"
+         ],
+         [
+          "App/Theme.cs",
+          "135",
+          "色・フォント・表示名"
+         ],
+         [
+          "App/Views/TimelineView.cs",
+          "311",
+          "タイムライン"
+         ],
+         [
+          "App/Views/PlotView.cs",
+          "176",
+          "折れ線・ヒストグラム"
+         ],
+         [
+          "App/Views/CpuView.cs",
+          "146",
+          "レジスタとスタックの図"
+         ],
+         [
+          "App/Views/MemoryViews.cs",
+          "117",
+          "スタック棒・ヒープ帯・起動図"
+         ],
+         [
+          "tests/KernelTests.cs・ToolTests.cs",
+          "352・320",
+          "テスト"
+         ],
+         [
+          "tools/Probe/Program.cs",
+          "42",
+          "開発用コンソール"
+         ]
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
